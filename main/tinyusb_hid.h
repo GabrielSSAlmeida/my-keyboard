@@ -6,8 +6,10 @@
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "usb_descriptors.h"
+#include "keymap.h"
 
 esp_err_t tinyusb_hid_init(void);
+esp_err_t send_matrix_report(uint8_t filtered[N_ROWS][N_COLS]);
 
 
 /********* TinyUSB HID callbacks ***************/

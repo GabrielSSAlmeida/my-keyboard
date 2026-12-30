@@ -29,6 +29,36 @@ esp_err_t tinyusb_hid_init(void){
     return ret;
 }
 
+esp_err_t hid_keyboard_report(uint8_t keycode[MAX_SIMULTANEOUS_KEYS])
+{
+    if (!tud_hid_keyboard_report(HID_ITF_PROTOCOL_KEYBOARD, 0, keycode))
+    {
+        return ESP_FAIL;
+    }
+
+    return ESP_OK;
+}
+
+/**
+ * @brief Scan the filtered matrix to send all keys pressed in the same HID report
+ *  @note It can send at most  MAX_SIMULTANEOUS_KEYS at time
+ */
+esp_err_t send_matrix_report(uint8_t filtered[N_ROWS][N_COLS]){
+    uint8_t keycode[MAX_SIMULTANEOUS_KEYS] = {0};
+    uint8_t count = 0;
+
+    for (size_t row = 0; row < N_ROWS; row++)
+    {
+        for (size_t col = 0; col < N_COLS; col++)
+        {
+            if (filtered[row][col] == 1 && count < MAX_SIMULTANEOUS_KEYS)
+                keycode[count++] = keymaps[0][row][col];
+        }
+    }
+
+    return hid_keyboard_report(keycode);
+}
+
 
 
 /********* TinyUSB HID callbacks ***************/

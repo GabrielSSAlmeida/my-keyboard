@@ -4,9 +4,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "tinyusb_hid.h"
-#include "keymap.h"
 
-static const char *TAG = "keyboard.c";
+// static const char *TAG = "keyboard.c";
 
 /* 
 GPIO1 = Col 0
@@ -73,34 +72,64 @@ esp_err_t initial_setup(){
     return ret;
 }
 
+esp_err_t keyboard_scan(uint8_t raw[N_ROWS][N_COLS]){
+    int ret = ESP_OK;
+
+    for (size_t col = 0; col < N_COLS; col++) {
+        ret = gpio_set_level(col_pins[col], 0);
+        if (ret)
+            return ret;
+        vTaskDelay(pdMS_TO_TICKS(1));
+        
+        for (size_t row = 0; row < N_ROWS; row++) {
+            raw[row][col] = !gpio_get_level(row_pins[row]); // 0 is equal to "Key Pressed"
+        }
+
+        ret = gpio_set_level(col_pins[col], 1);
+        if (ret)
+            return ret;
+    }
+
+    return ret;
+}
+
 void app_main(void)
 {
     ESP_ERROR_CHECK(initial_setup());
 
     ESP_ERROR_CHECK(tinyusb_hid_init());
 
-    // TODO: Separate GPIO scanning logic from HID functions.
+    uint8_t raw[N_ROWS][N_COLS] = {0};
+    uint8_t filtered[N_ROWS][N_COLS] = {0};
+    uint8_t last_sent[N_ROWS][N_COLS] = {0};
+
     while(true){
+
         if (!tud_mounted()) {
             vTaskDelay(pdMS_TO_TICKS(10));
             continue;
         }
 
-        for (size_t col = 0; col < N_COLS; col++) {
-            gpio_set_level(col_pins[col], 0);
-            vTaskDelay(pdMS_TO_TICKS(10));
-            
-            for (size_t row = 0; row < N_ROWS; row++) {
-                if (gpio_get_level(row_pins[row])  == 0){
-                    ESP_LOGI(TAG, "Sending Keyboard report");
-                    printf("Col %d, Row %d\n", col, row);
-                    tud_hid_keyboard_report(HID_ITF_PROTOCOL_KEYBOARD, 0, keymaps[0][row][col]);
-                }
+        memset(raw, 0, sizeof(raw));  // Reset for each scan
+        ESP_ERROR_CHECK(keyboard_scan(raw));
+
+        // Debouncer (filtered matrix)
+        // TODO: implement the filtered matrix
+        memcpy(filtered, raw, sizeof(raw));
+        
+        // TODO: filtered_has_changes must go from the debounce function
+        // A temporally solution to prevent multiple HID reports
+        bool filtered_has_changes =
+            memcmp(filtered, last_sent, sizeof(filtered)) != 0;
+
+        
+        if (filtered_has_changes) {
+            if (send_matrix_report(filtered) == ESP_OK) {
+                memcpy(last_sent, filtered, sizeof(filtered));
             }
-            gpio_set_level(col_pins[col], 1);
-            vTaskDelay(pdMS_TO_TICKS(10));
-            tud_hid_keyboard_report(HID_ITF_PROTOCOL_KEYBOARD, 0, NULL);
-        }
+        } 
+
+        vTaskDelay(pdMS_TO_TICKS(1));
         
     }
 }
