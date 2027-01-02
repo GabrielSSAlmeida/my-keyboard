@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "tinyusb_hid.h"
+#include "debounce.h"
 
 // static const char *TAG = "keyboard.c";
 
@@ -72,7 +73,7 @@ esp_err_t initial_setup(){
     return ret;
 }
 
-esp_err_t keyboard_scan(uint8_t raw[N_ROWS][N_COLS]){
+esp_err_t keyboard_scan(uint8_t current[N_ROWS][N_COLS]){
     int ret = ESP_OK;
 
     for (size_t col = 0; col < N_COLS; col++) {
@@ -82,7 +83,9 @@ esp_err_t keyboard_scan(uint8_t raw[N_ROWS][N_COLS]){
         vTaskDelay(pdMS_TO_TICKS(1));
         
         for (size_t row = 0; row < N_ROWS; row++) {
-            raw[row][col] = !gpio_get_level(row_pins[row]); // 0 is equal to "Key Pressed"
+            // Pin level 0 is equal to "Key Pressed"
+            // but, 1 is the logic value to it.
+            current[row][col] = !gpio_get_level(row_pins[row]);
         }
 
         ret = gpio_set_level(col_pins[col], 1);
@@ -99,37 +102,30 @@ void app_main(void)
 
     ESP_ERROR_CHECK(tinyusb_hid_init());
 
-    uint8_t raw[N_ROWS][N_COLS] = {0};
+    uint8_t previous[N_ROWS][N_COLS] = {0};
+    uint8_t current[N_ROWS][N_COLS] = {0};
     uint8_t filtered[N_ROWS][N_COLS] = {0};
-    uint8_t last_sent[N_ROWS][N_COLS] = {0};
 
     while(true){
 
-        if (!tud_mounted()) {
+        if (!tud_mounted()) { // Wait to HID be available to use
             vTaskDelay(pdMS_TO_TICKS(10));
             continue;
         }
 
-        memset(raw, 0, sizeof(raw));  // Reset for each scan
-        ESP_ERROR_CHECK(keyboard_scan(raw));
+        memset(current, 0, sizeof(current));  // Reset for each scan
+        ESP_ERROR_CHECK(keyboard_scan(current));
 
-        // Debouncer (filtered matrix)
-        // TODO: implement the filtered matrix
-        memcpy(filtered, raw, sizeof(raw));
-        
-        // TODO: filtered_has_changes must go from the debounce function
-        // A temporally solution to prevent multiple HID reports
-        bool filtered_has_changes =
-            memcmp(filtered, last_sent, sizeof(filtered)) != 0;
+        // Debouncer (It changes the filtered matrix)
+        bool filtered_has_changes = debounce(current, previous, filtered);
 
         
         if (filtered_has_changes) {
-            if (send_matrix_report(filtered) == ESP_OK) {
-                memcpy(last_sent, filtered, sizeof(filtered));
-            }
-        } 
+            ESP_ERROR_CHECK(send_matrix_report(filtered));
+        }
 
-        vTaskDelay(pdMS_TO_TICKS(1));
+        memcpy(previous, current, sizeof(current)); // Update the 'previous' matrix
         
+        vTaskDelay(pdMS_TO_TICKS(1));
     }
 }

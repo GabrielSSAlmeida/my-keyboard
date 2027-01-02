@@ -2,10 +2,12 @@ idf_component_register(
     SRCS
         "keyboard.c"
         "tinyusb_hid.c"
+        "debounce.c"
         "../hid_device/usb_descriptors.c"
     INCLUDE_DIRS
         "."
         "../hid_device"
     REQUIRES
         espressif__esp_tinyusb
+        esp_timer
 )
