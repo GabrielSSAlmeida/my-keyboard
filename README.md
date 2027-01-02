@@ -15,6 +15,11 @@ The project is also an opportunity to explore embedded systems development with 
 
 ## Changelog
 
+### v1.1
+
+- Added a per-key debounce algorithm.
+- Started the README and the Changelog.
+
 ### v1.0 - Initial Release
 
 - Implemented polling-based scanning of the 3x3 keyboard matrix.
